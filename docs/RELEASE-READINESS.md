@@ -1,8 +1,12 @@
 # SkillBarter Mobile — Release Readiness
 
-This document reflects the tracked mobile app configuration and the verified staging-preview target. A successful JavaScript bundle export does not prove that a signed installable app, live backend, or store submission is ready.
+Audit date: 2026-12-04
 
-## 1. App identity (verified from `app.json`)
+A passing JavaScript bundle export is not a signed installable app, a live-device acceptance test, or proof of store readiness. This document separates verified repository and CI evidence from remaining release gates.
+
+## 1. App identity and EAS configuration
+
+Verified from the current `development` branch:
 
 | Setting | Android | iOS |
 |---|---|---|
@@ -10,31 +14,52 @@ This document reflects the tracked mobile app configuration and the verified sta
 | Application identifier | `com.skillbarter.mobile` | `com.skillbarter.mobile` |
 | URL scheme | `skillbarter://` | `skillbarter://` |
 | Expo SDK | 52 | 52 |
-| React Native | 0.76.9 (from `package.json`) | 0.76.9 (from `package.json`) |
+| React Native | 0.76.9 | 0.76.9 |
 | New Architecture | Enabled | Enabled |
 | Tablet support | N/A | Enabled |
 
-## 2. Build profiles (verified from `eas.json`)
+The Expo project is linked in `app.json`: `extra.eas.projectId` is configured and the Expo owner is `vigneshaitha`. The earlier claim that the project ID was missing is stale and is no longer a release blocker.
+
+## 2. Build profiles
+
+Verified from `eas.json`:
 
 - **development:** internal distribution, development client enabled, API URL `http://10.0.2.2:4000/api/v1`.
 - **preview:** internal distribution, Android APK, API URL `https://skillbarter-next-api-staging.onrender.com/api/v1`.
 - **production:** Android App Bundle, physical iOS build, API URL `https://api.skillbarter.com/api/v1`.
 
-The staging API hostname is confirmed by the Render service configuration. The Render service has a successful live deployment, and the Vercel development preview has a branch-scoped `BACKEND_API_URL` environment variable whose configured value resolves to that staging host. This confirms the intended targets, but does not replace an authenticated app-to-API end-to-end test. Confirm CORS permits the actual Vercel preview origin before browser-based staging tests.
+## 3. Latest repository and CI evidence
 
-## 3. Current release blockers
+Mobile repository: `aithavignesh/SkillBarter-Mobile`  
+Branch: `development`  
+Latest branch commit checked: `efd12d9cf565c1cc80bf98064ba0cd1fdce0e71d`  
+Latest matching Mobile CI run checked: [45357895464](https://github.com/aithavignesh/SkillBarter-Mobile/actions/runs/45357895464)
 
-1. **EAS project linking:** `app.json` currently contains `"extra": { "eas": {} }`; no `extra.eas.projectId` is configured. The Expo project must be linked before EAS cloud builds can run. Do not invent a project UUID.
-2. **Expo authentication:** an authorized Expo account/session or CI `EXPO_TOKEN` is required to start cloud builds. Availability of a token in repository secrets has not been verified.
-3. **Staging health and connectivity:** the Render service is deployed, but its dashboard health-check path is currently empty while the repository Blueprint specifies `/api/v1/ready`. Confirm database readiness and CORS from the actual staging client before distributing the APK.
-4. **Database network policy:** the development Atlas project currently allows `0.0.0.0/0`. Restrict this after verifying stable service egress or a supported private networking option; do not replace it with an unverified IP.
-5. **Store accounts and signing:** Google Play Console and Apple Developer account access, signing credentials, and store identifiers have not been verified.
-6. **Device validation:** test install, signup, login, verification, onboarding, API connectivity, notifications, and core exchange journeys on real Android and iOS devices.
-7. **Privacy and store declarations:** verify the live privacy policy, support URL, data-safety disclosures, age/content rating, and permission justifications before submission. Values in older drafts are not treated as verified.
+The CI job passed TypeScript, ESLint, unit/integration tests, Android Expo bundle export, and iOS Expo bundle export.
 
-## 4. Commands
+This workflow does not run an EAS cloud build. No signed Android APK/AAB or iOS IPA build artifact was verified in this audit.
 
-Install dependencies and validate locally:
+Website staging API repository: `aithavignesh/SkillBarter-Next`  
+Staging branch: `development`  
+Latest live Render deployment checked: `8a80660c53ab18dd1d03f7e7b8428ac0c06b223f`  
+Render deploy result: succeeded and live on 2026-12-02.
+
+The website CI and browser accessibility/staging-smoke workflows passed on that exact commit. This is useful deployment evidence, but it does not prove a signed mobile build or a full authenticated mobile-device journey.
+
+## 4. Remaining release blockers
+
+1. **Expo account authorization and cloud builds:** the project ID is configured, but an authorized Expo CLI session or CI `EXPO_TOKEN` and successful EAS cloud build have not been verified.
+2. **Render configuration drift:** the live staging service currently reports an empty health-check path and commit-triggered auto-deploy. The repository `render.yaml` specifies `/api/v1/ready` and `checksPass`. The API implements `/api/v1/ready`, but the live Render service configuration still needs to be reconciled with the Blueprint.
+3. **Authenticated staging acceptance:** the live staging authentication suite is opt-in via `TEST_LIVE_STAGING=true`; it is not run by the normal Mobile CI workflow. The suite creates a synthetic staging account, so run it only against staging and account for that test record. It must not be pointed at production.
+4. **Real-device validation:** install and test preview builds on real Android and iOS devices, including signup, login, email verification, onboarding, session restoration, notifications, discovery, exchange requests, scheduling, messaging, completion, reviews, blocking, and reporting.
+5. **Database network policy:** independently verify the MongoDB Atlas Network Access allow-list and restrict it to verified service egress or a supported private networking arrangement. Do not use Render's inbound service allow-list as evidence of Atlas outbound addresses.
+6. **Store accounts and signing:** Google Play Console and Apple Developer account access, signing credentials, store identifiers, and submission permissions have not been verified.
+7. **Privacy and store declarations:** verify the live privacy policy, support URL, data-safety disclosures, age/content rating, and permission justifications before submission.
+8. **Permissions review:** confirm that every Android and iOS permission is required by current app functionality and target SDK policies; remove unused permissions.
+
+## 5. Verification commands
+
+Run locally:
 
 ```bash
 npm ci
@@ -45,7 +70,7 @@ npx expo export --platform android
 npx expo export --platform ios
 ```
 
-After the project is linked and Expo authentication is available:
+After Expo authentication is available:
 
 ```bash
 eas build --platform android --profile preview
@@ -53,15 +78,10 @@ eas build --platform android --profile production
 eas build --platform ios --profile production
 ```
 
-The preview profile is configured for the staging API. Do not distribute a preview build until the staging health/readiness and client connectivity checks pass.
-
-## 5. Permissions (verified from `app.json`)
-
-- Android: INTERNET, READ_EXTERNAL_STORAGE, CAMERA.
-- iOS usage descriptions: camera and photo-library access for profile photos.
-
-Review whether every permission is still required by the implemented app and current target SDK policies. Remove unused permissions rather than requesting them pre-emptively.
+The preview profile targets the staging API. Do not distribute preview builds until staging readiness, CORS, and authenticated client connectivity are verified.
 
 ## 6. Release status
 
-**Status: not yet build-ready for EAS cloud distribution.** The preview API target is now configured to staging in the proposed change. EAS project linking, Expo authentication, staging health/CORS verification, signed device builds, and device-level acceptance testing remain outstanding.
+**Status: development and bundle-export checks pass; signed EAS builds, real-device acceptance, store readiness, and final staging configuration verification remain outstanding.**
+
+The EAS project ID is already configured. Do not report the mobile app as store-ready based only on CI or Expo bundle exports.

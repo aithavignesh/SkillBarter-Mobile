@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-const STAGING_API_URL = "https://skillbarter-next-api-staging.onrender.com/api/v1";
+const STAGING_API_URL = (process.env.STAGING_API_URL ?? "https://skillbarter-next-api-staging.onrender.com/api/v1").replace(/\/$/, "");
+const EXPECTED_STAGING_COMMIT = process.env.EXPECTED_STAGING_COMMIT;
 const isLiveStagingEnabled = process.env.TEST_LIVE_STAGING === "true";
 
 describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Account Verification", () => {
@@ -22,8 +23,10 @@ describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Ac
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.status).toBe("ok");
-    expect(body.commit).toBe("fd14e85718fae305ce5291e2dbc61bb95c1f8e68");
-    console.log("[LIVE STAGING] Health check OK:", body);
+    expect(body.branch).toBe("development");
+    expect(body.commit).toMatch(/^[a-f0-9]{40}$/i);
+    if (EXPECTED_STAGING_COMMIT) expect(body.commit).toBe(EXPECTED_STAGING_COMMIT);
+    console.info("[LIVE STAGING] Health check OK:", { branch: body.branch, commit: body.commit });
   });
 
   it("2. New user registration with Indian mobile number (+91)", async () => {
@@ -34,7 +37,7 @@ describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Ac
     });
 
     const body = await res.json();
-    console.log("[LIVE STAGING] Register body:", JSON.stringify(body));
+    console.info("[LIVE STAGING] Registration response:", res.status);
     expect(res.status).toBe(201);
     
     // Support either envelope { data: { accessToken } } or flat { accessToken }
@@ -65,7 +68,7 @@ describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Ac
     });
 
     const body = await res.json();
-    console.log("[LIVE STAGING] Duplicate email rejection:", JSON.stringify(body));
+    console.info("[LIVE STAGING] Duplicate email rejected:", res.status);
     expect(res.status).toBe(409);
     const err = body.error || body;
     expect(err.code).toBe("EMAIL_EXISTS");
@@ -87,7 +90,7 @@ describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Ac
     });
 
     const body = await res.json();
-    console.log("[LIVE STAGING] Duplicate phone rejection:", JSON.stringify(body));
+    console.info("[LIVE STAGING] Duplicate phone rejected:", res.status);
     expect(res.status).toBe(409);
     const err = body.error || body;
     expect(err.code).toBe("PHONE_EXISTS");
@@ -105,7 +108,7 @@ describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Ac
     });
 
     const body = await res.json();
-    console.log("[LIVE STAGING] Login body:", JSON.stringify(body));
+    console.info("[LIVE STAGING] Login response:", res.status);
     expect(res.status).toBe(200);
     const authData = body.data || body;
     expect(authData.accessToken).toBeDefined();
@@ -124,7 +127,7 @@ describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Ac
     });
 
     const body = await res.json();
-    console.log("[LIVE STAGING] /auth/me body:", JSON.stringify(body));
+    console.info("[LIVE STAGING] Session restoration response:", res.status);
     expect(res.status).toBe(200);
     const authData = body.data || body;
     expect(authData.user?.email || authData.email).toBe(testUser.email.toLowerCase());
@@ -138,17 +141,28 @@ describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Ac
     });
 
     const body = await res.json();
-    console.log("[LIVE STAGING] Refresh body:", JSON.stringify(body));
+    console.info("[LIVE STAGING] Refresh response:", res.status);
     expect(res.status).toBe(200);
     const authData = body.data || body;
     expect(authData.accessToken).toBeDefined();
     expect(authData.refreshToken).toBeDefined();
 
-    // Verify newly rotated token works
+    // Keep the rotated credentials for the following session and logout checks.
+    const previousRefreshToken = savedRefreshToken;
+    savedAccessToken = authData.accessToken;
+    savedRefreshToken = authData.refreshToken;
+
+    // A refresh token must be single-use after rotation.
+    const replayRes = await fetch(`${STAGING_API_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: previousRefreshToken }),
+    });
+    expect(replayRes.status).toBe(401);
+
+    // Verify the newly rotated access token works.
     const meRes = await fetch(`${STAGING_API_URL}/auth/me`, {
-      headers: {
-        Authorization: `Bearer ${authData.accessToken}`,
-      },
+      headers: { Authorization: `Bearer ${savedAccessToken}` },
     });
     expect(meRes.status).toBe(200);
   });
@@ -164,6 +178,13 @@ describe.skipIf(!isLiveStagingEnabled)("Live Staging Backend Authentication & Ac
     });
 
     expect(res.status).toBe(200);
-    console.log("[LIVE STAGING] Logout status:", res.status);
+
+    const refreshAfterLogout = await fetch(`${STAGING_API_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: savedRefreshToken }),
+    });
+    expect(refreshAfterLogout.status).toBe(401);
+    console.info("[LIVE STAGING] Logout revoked the active refresh session.");
   });
 });
