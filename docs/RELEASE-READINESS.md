@@ -32,27 +32,28 @@ Verified from `eas.json`:
 
 Mobile repository: `aithavignesh/SkillBarter-Mobile`  
 Branch: `development`  
-Latest branch commit checked: `efd12d9cf565c1cc80bf98064ba0cd1fdce0e71d`  
-Latest matching Mobile CI run checked: [45357895464](https://github.com/aithavignesh/SkillBarter-Mobile/actions/runs/45357895464)
+Latest verified merge commit: `8c49912a0621f94118020e22ce33d9ff4665fc46`  
+Merged PR: [#12 — harden staging auth verification and refresh release evidence](https://github.com/aithavignesh/SkillBarter-Mobile/pull/12)  
+Post-merge Mobile CI run: [47290534829](https://github.com/aithavignesh/SkillBarter-Mobile/actions/runs/47290534829) — completed successfully.
 
-The CI job passed TypeScript, ESLint, unit/integration tests, Android Expo bundle export, and iOS Expo bundle export.
+The merged PR updates `tests/liveStagingVerification.test.ts` and this release-readiness document. The test now supports an environment-provided staging URL and optional expected commit, avoids logging authentication response bodies, retains rotated refresh tokens, and checks refresh-token replay and logout revocation. The test remains opt-in; the live staging test itself has **not** been run.
 
-This workflow does not run an EAS cloud build. No signed Android APK/AAB or iOS IPA build artifact was verified in this audit.
+The post-merge CI run passed the Mobile CI workflow. This verifies the repository's automated checks, not a signed EAS build or a real-device acceptance journey.
 
 Website staging API repository: `aithavignesh/SkillBarter-Next`  
 Staging branch: `development`  
-Latest live Render deployment checked: `8a80660c53ab18dd1d03f7e7b8428ac0c06b223f`  
+Latest verified live Render deployment: `8a80660c53ab18dd1d03f7e7b8428ac0c06b223f`  
 Render deploy result: succeeded and live on 2026-12-02.
 
-The website CI and browser accessibility/staging-smoke workflows passed on that exact commit. This is useful deployment evidence, but it does not prove a signed mobile build or a full authenticated mobile-device journey.
+The website CI and browser accessibility/staging-smoke workflows previously passed on that exact commit. This does not prove a signed mobile build or a full authenticated mobile-device journey.
 
 ## 4. Remaining release blockers
 
 1. **Expo account authorization and cloud builds:** the project ID is configured, but an authorized Expo CLI session or CI `EXPO_TOKEN` and successful EAS cloud build have not been verified.
-2. **Render configuration drift:** the live staging service currently reports an empty health-check path and commit-triggered auto-deploy. The repository `render.yaml` specifies `/api/v1/ready` and `checksPass`. The API implements `/api/v1/ready`, but the live Render service configuration still needs to be reconciled with the Blueprint.
-3. **Authenticated staging acceptance:** the live staging authentication suite is opt-in via `TEST_LIVE_STAGING=true`; it is not run by the normal Mobile CI workflow. The suite creates a synthetic staging account, so run it only against staging and account for that test record. It must not be pointed at production.
+2. **Render configuration drift:** the live staging service currently reports an empty health-check path and commit-triggered auto-deploy. The repository `render.yaml` specifies `/api/v1/ready` and `checksPass`. The service configuration has not been changed; reconcile it through a reviewed Render Blueprint plan before applying infrastructure changes.
+3. **Authenticated staging acceptance:** the live staging authentication suite is opt-in via `TEST_LIVE_STAGING=true`; it is not run by normal Mobile CI. The suite creates a synthetic staging account, so run it only against staging and account for that test record. It must not be pointed at production.
 4. **Real-device validation:** install and test preview builds on real Android and iOS devices, including signup, login, email verification, onboarding, session restoration, notifications, discovery, exchange requests, scheduling, messaging, completion, reviews, blocking, and reporting.
-5. **Database network policy:** independently verify the MongoDB Atlas Network Access allow-list and restrict it to verified service egress or a supported private networking arrangement. Do not use Render's inbound service allow-list as evidence of Atlas outbound addresses.
+5. **Database network policy:** Atlas currently has a single `0.0.0.0/0` access-list entry. Restrict it only after the actual Render staging outbound egress range or a supported private networking arrangement is verified. Do not use Render's inbound service allow-list as evidence of Atlas outbound addresses. No Atlas access-list change has been made.
 6. **Store accounts and signing:** Google Play Console and Apple Developer account access, signing credentials, store identifiers, and submission permissions have not been verified.
 7. **Privacy and store declarations:** verify the live privacy policy, support URL, data-safety disclosures, age/content rating, and permission justifications before submission.
 8. **Permissions review:** confirm that every Android and iOS permission is required by current app functionality and target SDK policies; remove unused permissions.
@@ -82,6 +83,6 @@ The preview profile targets the staging API. Do not distribute preview builds un
 
 ## 6. Release status
 
-**Status: development and bundle-export checks pass; signed EAS builds, real-device acceptance, store readiness, and final staging configuration verification remain outstanding.**
+**Status: development CI passes after PR #12; signed EAS builds, live staging authentication, real-device acceptance, store readiness, Render configuration reconciliation, and Atlas network restriction remain outstanding.**
 
 The EAS project ID is already configured. Do not report the mobile app as store-ready based only on CI or Expo bundle exports.
